@@ -1,6 +1,7 @@
 #![no_std]
 #![no_main]
 
+mod button;
 mod espnow;
 mod seq_store;
 mod wiz;
@@ -25,6 +26,7 @@ use embassy_usb::class::cdc_acm::{CdcAcmClass, Receiver as CdcReceiver, Sender a
 use panic_halt as _;
 use static_cell::StaticCell;
 
+use crate::button::ButtonState;
 use crate::espnow::{BROADCAST_MAC, decode_frame, encode_frame};
 use crate::seq_store::SeqStore;
 use crate::wiz::{WizButton, encode_wizmote_payload};
@@ -93,26 +95,14 @@ async fn button_task(
         (ButtonAction::Preset3, false),
         (ButtonAction::Preset4, false),
     ];
-    let mut held_ticks = [0u16; 7];
+    let mut button_states = [ButtonState::new(); 7];
 
     loop {
         Timer::after(Duration::from_millis(10)).await;
         for i in 0..7 {
-            if inputs[i].is_low() {
-                held_ticks[i] = held_ticks[i].saturating_add(1);
-                let (action, repeatable) = actions[i];
-                let should_fire = if held_ticks[i] == 4 {
-                    true
-                } else if repeatable && held_ticks[i] >= 45 && (held_ticks[i] - 45) % 30 == 0 {
-                    true
-                } else {
-                    false
-                };
-                if should_fire {
-                    let _ = BUTTON_CH.try_send(action);
-                }
-            } else {
-                held_ticks[i] = 0;
+            let (action, repeatable) = actions[i];
+            if button_states[i].update(inputs[i].is_low(), repeatable) {
+                BUTTON_CH.send(action).await;
             }
         }
     }
