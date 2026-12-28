@@ -189,10 +189,12 @@ async fn send_wiz_command(
         _ => 3,
     };
 
-    control.gpio_set(0, true).await;
     for &ch in channels {
         control.set_channel(ch).await;
         for _ in 0..repeats {
+            control.gpio_set(0, true).await;
+            Timer::after(Duration::from_millis(1)).await;
+            control.gpio_set(0, false).await;
             let _ = control
                 .send_action_frame(BROADCAST_MAC, BROADCAST_MAC, ch, &frame[..frame_len])
                 .await;
@@ -200,7 +202,6 @@ async fn send_wiz_command(
             Timer::after(Duration::from_millis(25)).await;
         }
     }
-    control.gpio_set(0, false).await;
 }
 
 const HELP_TEXT: &str = "\r\n=== Pico W ESP-NOW WiZ Controller ===\r\n\
